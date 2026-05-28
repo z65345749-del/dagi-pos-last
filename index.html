@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Waiter POS System</title>
+
+  <style>
+    body {
+      font-family: Arial;
+      max-width: 900px;
+      margin: auto;
+      padding: 20px;
+    }
+
+    input, select, button {
+      padding: 10px;
+      margin: 5px 0;
+      width: 100%;
+    }
+
+    button {
+      background: green;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+
+    .danger {
+      background: red;
+    }
+
+    .cart {
+      border: 2px dashed #999;
+      padding: 10px;
+      margin-top: 10px;
+    }
+
+    .waiter-box {
+      border: 2px solid #ccc;
+      margin-top: 20px;
+      padding: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+
+    th, td {
+      border: 1px solid #ddd;
+      padding: 8px;
+    }
+
+    th {
+      background: #f2f2f2;
+    }
+
+    .total-box {
+      text-align: right;
+      font-weight: bold;
+      margin-top: 10px;
+    }
+
+    @media print {
+      button, input, select {
+        display: none;
+      }
+      body {
+        font-family: monospace;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+<h2>🍽 Waiter POS System</h2>
+
+<input type="text" id="waiter" placeholder="Waiter name">
+
+<select id="menu">
+  <option value="">-- Select Item --</option>
+  <option value="Burger|15000">Burger - 15,000</option>
+  <option value="Pizza|25000">Pizza - 25,000</option>
+  <option value="Soda|5000">Soda - 5,000</option>
+  <option value="Coffee|8000">Coffee - 8,000</option>
+</select>
+
+<button onclick="addToCart()">➕ Add to Cart</button>
+
+<div class="cart">
+  <h3>🛒 Current Order</h3>
+  <div id="cart"></div>
+  <div id="cartTotal"></div>
+</div>
+
+<button onclick="saveOrder()">💾 Save Order</button>
+<button class="danger" onclick="clearOrders()">🗑 Clear All Orders</button>
+
+<div id="container"></div>
+
+<script>
+let orders = JSON.parse(localStorage.getItem("orders")) || [];
+let cart = [];
+
+// ADD TO CART
+function addToCart() {
+  let menu = document.getElementById("menu").value;
+
+  if (!menu) {
+    alert("Select item");
+    return;
+  }
+
+  let [item, amount] = menu.split("|");
+  amount = parseFloat(amount);
+
+  cart.push({ item, amount });
+  renderCart();
+}
+
+// REMOVE FROM CART
+function removeFromCart(index) {
+  cart.splice(index, 1);
+  renderCart();
+}
+
+// SHOW CART
+function renderCart() {
+  let html = "";
+  let total = 0;
+
+  cart.forEach((c, i) => {
+    total += c.amount;
+
+    html += `
+      <p>
+        ${c.item} - ${c.amount.toLocaleString('en-UG')} UGX
+        <button onclick="removeFromCart(${i})">❌</button>
+      </p>
+    `;
+  });
+
+  document.getElementById("cart").innerHTML = html;
+  document.getElementById("cartTotal").innerHTML =
+    "<b>Total: " + total.toLocaleString('en-UG') + " UGX</b>";
+}
+
+// SAVE ORDER
+function saveOrder() {
+  let waiter = document.getElementById("waiter").value;
+
+  if (!waiter || cart.length === 0) {
+    alert("Add waiter and items");
+    return;
+  }
+
+  let order = {
+    waiter: waiter,
+    items: [...cart],
+    total: cart.reduce((sum, i) => sum + i.amount, 0),
+    date: new Date().toLocaleString()
+  };
+
+  orders.push(order);
+  localStorage.setItem("orders", JSON.stringify(orders));
+
+  cart = [];
+  document.getElementById("waiter").value = "";
+
+  renderCart();
+  render();
+}
+
+// PRINT ORDER
+function printOrder(index) {
+  let order = orders[index];
+
+  let content = `
+    <h2>Restaurant Receipt</h2>
+    <p><b>Waiter:</b> ${order.waiter}</p>
+    <p><b>Date:</b> ${order.date}</p>
+    <hr>
+  `;
+
+  order.items.forEach(i => {
+    content += `<p>${i.item} - ${i.amount.toLocaleString('en-UG')} UGX</p>`;
+  });
+
+  content += `
+    <hr>
+    <h3>Total: ${order.total.toLocaleString('en-UG')} UGX</h3>
+  `;
+
+  let win = window.open("", "", "width=300,height=600");
+  win.document.write(content);
+  win.print();
+}
+
+// DELETE ORDER
+function deleteOrder(index) {
+  orders.splice(index, 1);
+  localStorage.setItem("orders", JSON.stringify(orders));
+  render();
+}
+
+// CLEAR ALL
+function clearOrders() {
+  if (confirm("Clear all orders?")) {
+    localStorage.removeItem("orders");
+    orders = [];
+    render();
+  }
+}
+
+// SHOW ORDERS GROUPED BY WAITER
+function render() {
+  let grouped = {};
+
+  orders.forEach((o, index) => {
+    if (!grouped[o.waiter]) {
+      grouped[o.waiter] = [];
+    }
+    grouped[o.waiter].push({ ...o, index });
+  });
+
+  let html = "";
+
+  for (let waiter in grouped) {
+    let waiterTotal = 0;
+
+    html += `
+      <div class="waiter-box">
+        <h3>👨‍🍳 ${waiter}</h3>
+
+        <table>
+          <tr>
+            <th>Items</th>
+            <th>Date</th>
+            <th>Total</th>
+            <th>Action</th>
+          </tr>
+    `;
+
+    grouped[waiter].forEach(o => {
+      waiterTotal += o.total;
+
+      let itemNames = o.items.map(i => i.item).join(", ");
+
+      html += `
+        <tr>
+          <td>${itemNames}</td>
+          <td>${o.date}</td>
+          <td>${o.total.toLocaleString('en-UG')} UGX</td>
+          <td>
+            <button onclick="printOrder(${o.index})">🖨</button>
+            <button class="danger" onclick="deleteOrder(${o.index})">❌</button>
+          </td>
+        </tr>
+      `;
+    });
+
+    html += `
+        </table>
+
+        <div class="total-box">
+          💰 Waiter Total: ${waiterTotal.toLocaleString('en-UG')} UGX
+        </div>
+      </div>
+    `;
+  }
+
+  document.getElementById("container").innerHTML = html;
+}
+
+// INIT
+render();
+</script>
+
+</body>
+</html>
